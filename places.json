@@ -5,7 +5,7 @@
       "district": "Beşiktaş",
       "rating": 9,
       "type": "Müze",
-      "date": "",
+      "date": "2026-10-11",
       "photos": []
     },
     {
@@ -13,7 +13,7 @@
       "district": "Beşiktaş",
       "rating": 6,
       "type": "Tarihi yapı",
-      "date": "",
+      "date": "2026-10-23",
       "photos": []
     },
     {
@@ -21,15 +21,15 @@
       "district": "Fatih",
       "rating": 8,
       "type": "Tarihi yapı",
-      "date": "",
+      "date": "2024-12-12",
       "photos": []
     },
     {
       "name": "Gülhane Parkı",
       "district": "Fatih",
-      "rating": 7,
+      "rating": 8,
       "type": "Park ve koru",
-      "date": "",
+      "date": "2024-12-12",
       "photos": []
     },
     {
@@ -45,7 +45,7 @@
       "district": "Beşiktaş",
       "rating": 9,
       "type": "Müze",
-      "date": "",
+      "date": "2026-10-24",
       "photos": []
     },
     {
@@ -53,7 +53,7 @@
       "district": "Beyoğlu",
       "rating": 8,
       "type": "Cadde ve çarşı",
-      "date": "",
+      "date": "2024-12-12",
       "photos": []
     },
     {
@@ -61,7 +61,7 @@
       "district": "Fatih",
       "rating": 8,
       "type": "Cami",
-      "date": "",
+      "date": "2026-10-23",
       "photos": []
     },
     {
@@ -69,7 +69,7 @@
       "district": "Fatih",
       "rating": 8,
       "type": "Yeme içme",
-      "date": "",
+      "date": "2026-10-23",
       "photos": []
     },
     {
@@ -77,7 +77,7 @@
       "district": "Üsküdar",
       "rating": 7,
       "type": "Cami",
-      "date": "",
+      "date": "2026-10-23",
       "photos": []
     },
     {
@@ -93,7 +93,7 @@
       "district": "Sarıyer",
       "rating": 8,
       "type": "Tarihi yapı",
-      "date": "",
+      "date": "2026-10-25",
       "photos": []
     },
     {
@@ -117,15 +117,23 @@
       "district": "Fatih",
       "rating": 6,
       "type": "Cadde ve çarşı",
-      "date": "",
+      "date": "2024-12-12",
       "photos": []
     },
     {
-      "name": "Galata Köprüsü",
+      "name": "Galata Kulesi",
       "district": "Beyoğlu",
       "rating": 7,
       "type": "Tarihi yapı",
-      "date": "",
+      "date": "2024-12-12",
+      "photos": []
+    },
+    {
+      "name": "Kadıköy Boğası",
+      "district": "Kadıköy",
+      "rating": 7,
+      "type": "Cadde ve çarşı",
+      "date": "2026-07-06",
       "photos": []
     }
   ],
