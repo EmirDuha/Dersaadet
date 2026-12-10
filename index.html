@@ -13,7 +13,7 @@
 
 <header class="nav">
   <a class="brand" href="#top"><i aria-hidden="true"></i>Dersaadet</a>
-  <nav aria-label="Bölümler"><a href="#mekanlar">Mekanlar</a><a href="#semtler">Semtler</a><a href="#takvim">Takvim</a><a href="#oteller">Oteller</a></nav>
+  <nav aria-label="Bölümler"><a href="#places">Mekanlar</a><a href="#districts">Semtler</a><a href="#calendar">Takvim</a><a href="#hotels-section">Oteller</a></nav>
 </header>
 <div class="tiles" aria-hidden="true"></div>
 
@@ -66,7 +66,7 @@
 </section>
 <div class="tiles" aria-hidden="true"></div>
 
-<section class="band" id="mekanlar">
+<section class="band" id="places">
   <div class="wrap">
     <h2>Mekanlar</h2>
     <div class="tools">
@@ -74,13 +74,13 @@
     </div>
     <div class="tools">
       <input class="field grow" id="q" type="search" placeholder="Mekan ara…" aria-label="Mekan ara">
-      <select class="field" id="tur" aria-label="Tür"></select>
+      <select class="field" id="type" aria-label="Tür"></select>
       <select class="field" id="sort" aria-label="Sıralama">
-        <option value="pd">Puan: yüksekten düşüğe</option>
-        <option value="pa">Puan: düşükten yükseğe</option>
-        <option value="td">Tarih: en yeni</option>
-        <option value="ta">Tarih: en eski</option>
-        <option value="ad">Ada göre (A–Z)</option>
+        <option value="rating-desc">Puan: yüksekten düşüğe</option>
+        <option value="rating-asc">Puan: düşükten yükseğe</option>
+        <option value="date-desc">Tarih: en yeni</option>
+        <option value="date-asc">Tarih: en eski</option>
+        <option value="name">Ada göre (A–Z)</option>
       </select>
       <span class="count" id="count" aria-live="polite"></span>
     </div>
@@ -89,7 +89,7 @@
   </div>
 </section>
 
-<section class="band dist" id="semtler">
+<section class="band dist" id="districts">
   <div class="wrap dgrid">
     <div>
       <h2 id="dtitle">Semtler</h2>
@@ -99,7 +99,7 @@
   </div>
 </section>
 
-<section class="band cal" id="takvim">
+<section class="band cal" id="calendar">
   <div class="wrap">
     <div>
       <h2>Gezi takvimi</h2>
@@ -110,7 +110,7 @@
 </section>
 
 <div class="tiles" aria-hidden="true"></div>
-<section class="band hotels" id="oteller">
+<section class="band hotels" id="hotels-section">
   <div class="wrap">
     <h2>Kaldığım oteller</h2>
     <p class="sub" id="hsub"></p>

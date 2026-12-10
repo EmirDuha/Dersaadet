@@ -1,170 +1,172 @@
-// İstanbul defterim: veriyi data/mekanlar.json dosyasından okur ve sayfayı çizer.
+// Dersaadet: reads places.json and renders the page.
 
 const $ = (id) => document.getElementById(id);
 
-// Dışarıdan gelen metni HTML'e güvenle koymak için
+// Escape text before inserting it into HTML
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const trSirala = (a, b) => a.localeCompare(b, "tr");
-const ortalama = (liste) => (liste.length ? liste.reduce((t, m) => t + m.puan, 0) / liste.length : 0);
-const birOndalik = (n) => n.toLocaleString("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const compareTr = (a, b) => a.localeCompare(b, "tr");
+const average = (list) => (list.length ? list.reduce((sum, p) => sum + p.rating, 0) / list.length : 0);
+const oneDecimal = (n) => n.toLocaleString("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-// "2026-03-14" gibi tarihleri yerel saatle okur (new Date("2026-03-14") UTC sayar)
-const tarihGecerli = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
-const tarihOku = (s) => {
-  const [y, a, g] = s.split("-").map(Number);
-  return new Date(y, a - 1, g);
+// Parses "2026-03-14" as a local date (new Date("2026-03-14") would treat it as UTC)
+const isValidDate = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
+const parseDate = (s) => {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
 };
-const tarihYaz = (s) => tarihOku(s).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
+const formatDate = (s) => parseDate(s).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
 
-const TURLER = ["Müze", "Saray", "Cami", "Tarihi yapı", "Park ve koru", "Cadde ve çarşı", "Yeme içme", "Diğer"];
+// Place types, shown on the page as they are written here
+const TYPES = ["Müze", "Saray", "Cami", "Tarihi yapı", "Park ve koru", "Cadde ve çarşı", "Yeme içme", "Diğer"];
 
-let MEKANLAR = [];
-let OTELLER = [];
-const durum = { semt: "Tümü", tur: "Tümü", ara: "", sira: "pd", acik: null };
+let PLACES = [];
+let HOTELS = [];
+const state = { district: "Tümü", type: "Tümü", query: "", sort: "rating-desc", openId: null };
 
-/* ---------- Veri ---------- */
+/* ---------- Data ---------- */
 
-async function veriYukle() {
+async function loadData() {
   try {
-    const cevap = await fetch("data/mekanlar.json");
-    if (!cevap.ok) throw new Error(cevap.status);
-    const veri = await cevap.json();
-    MEKANLAR = (veri.mekanlar || []).map((m, i) => ({
-      id: "m" + i,
-      ad: String(m.ad),
-      semt: String(m.semt),
-      puan: Number(m.puan),
-      tur: TURLER.includes(m.tur) ? m.tur : "Diğer",
-      tarih: tarihGecerli(m.tarih) ? m.tarih : "",
-      fotolar: Array.isArray(m.fotolar) ? m.fotolar.map(String) : [],
+    const res = await fetch("places.json");
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    PLACES = (data.places || []).map((p, i) => ({
+      id: "p" + i,
+      name: String(p.name),
+      district: String(p.district),
+      rating: Number(p.rating),
+      type: TYPES.includes(p.type) ? p.type : "Diğer",
+      date: isValidDate(p.date) ? p.date : "",
+      photos: Array.isArray(p.photos) ? p.photos.map(String) : [],
     }));
-    OTELLER = veri.oteller || [];
-    hepsiniCiz();
-  } catch (hata) {
+    HOTELS = data.hotels || [];
+    renderAll();
+  } catch (err) {
     $("list").innerHTML =
       '<div class="empty">Veri yüklenemedi. Sayfayı dosyadan çift tıklayarak değil, bir sunucu üzerinden aç (ör. VS Code Live Server).</div>';
-    console.error(hata);
+    console.error(err);
   }
 }
 
-/* ---------- Özet ve semtler ---------- */
+/* ---------- Summary and districts ---------- */
 
-function semtGruplari() {
-  const gruplar = {};
-  for (const m of MEKANLAR) (gruplar[m.semt] ??= []).push(m);
-  return Object.entries(gruplar)
-    .map(([semt, liste]) => ({ semt, sayi: liste.length, ort: ortalama(liste) }))
-    .sort((a, b) => b.sayi - a.sayi || b.ort - a.ort);
+function districtGroups() {
+  const groups = {};
+  for (const p of PLACES) (groups[p.district] ??= []).push(p);
+  return Object.entries(groups)
+    .map(([district, list]) => ({ district, count: list.length, avg: average(list) }))
+    .sort((a, b) => b.count - a.count || b.avg - a.avg);
 }
 
-function ozetCiz() {
-  const kutular = [
-    [MEKANLAR.length, "mekan gezildi"],
-    [semtGruplari().length, "semt"],
-    [birOndalik(ortalama(MEKANLAR)) + " / 10", "ortalama puan"],
-    [MEKANLAR.filter((m) => m.puan === 10).length, "tam puanlık yer"],
-    [MEKANLAR.reduce((t, m) => t + m.fotolar.length, 0), "fotoğraf"],
+function renderStats() {
+  const items = [
+    [PLACES.length, "mekan gezildi"],
+    [districtGroups().length, "semt"],
+    [oneDecimal(average(PLACES)) + " / 10", "ortalama puan"],
+    [PLACES.filter((p) => p.rating === 10).length, "tam puanlık yer"],
+    [PLACES.reduce((sum, p) => sum + p.photos.length, 0), "fotoğraf"],
   ];
-  $("stats").innerHTML = kutular.map(([sayi, yazi]) => `<div><b>${esc(sayi)}</b><span>${yazi}</span></div>`).join("");
+  $("stats").innerHTML = items.map(([value, label]) => `<div><b>${esc(value)}</b><span>${label}</span></div>`).join("");
 }
 
-function semtCiplerCiz() {
-  const tum = [{ semt: "Tümü", sayi: MEKANLAR.length }, ...semtGruplari()];
-  $("dchips").innerHTML = tum
-    .map((g) => `<button class="chip" type="button" data-s="${esc(g.semt)}" aria-pressed="${g.semt === durum.semt}">${esc(g.semt)} · ${g.sayi}</button>`)
+function renderDistrictChips() {
+  const all = [{ district: "Tümü", count: PLACES.length }, ...districtGroups()];
+  $("dchips").innerHTML = all
+    .map((g) => `<button class="chip" type="button" data-s="${esc(g.district)}" aria-pressed="${g.district === state.district}">${esc(g.district)} · ${g.count}</button>`)
     .join("");
 }
 
-function semtCubuklariCiz() {
-  const g = semtGruplari();
-  const enCok = Math.max(...g.map((x) => x.sayi));
-  const enIyi = [...g].sort((a, b) => b.ort - a.ort)[0];
-  $("dtitle").textContent = `En çok ${g[0].semt}’ta gezdim`;
-  $("dnote").textContent = `${g.length} semtte ${MEKANLAR.length} yer var. ${g[0].semt} ${g[0].sayi} mekanla başı çekiyor; ortalaması en yüksek semt ${birOndalik(enIyi.ort)} ile ${enIyi.semt}. Bir semte dokununca listede yalnızca orası görünür.`;
-  $("rows").innerHTML = g
+function renderDistrictBars() {
+  const groups = districtGroups();
+  const max = Math.max(...groups.map((g) => g.count));
+  const best = [...groups].sort((a, b) => b.avg - a.avg)[0];
+  const top = groups[0];
+  $("dtitle").textContent = `En çok ${top.district}’ta gezdim`;
+  $("dnote").textContent = `${groups.length} semtte ${PLACES.length} yer var. ${top.district} ${top.count} mekanla başı çekiyor; ortalaması en yüksek semt ${oneDecimal(best.avg)} ile ${best.district}. Bir semte dokununca listede yalnızca orası görünür.`;
+  $("rows").innerHTML = groups
     .map(
-      (x) => `<button class="row" type="button" data-s="${esc(x.semt)}">
-        <b>${esc(x.semt)}</b>
-        <div class="bar"><span style="width:${((x.sayi / enCok) * 100).toFixed(1)}%"></span></div>
-        <em>${x.sayi} yer · ort. ${birOndalik(x.ort)}</em>
+      (g) => `<button class="row" type="button" data-s="${esc(g.district)}">
+        <b>${esc(g.district)}</b>
+        <div class="bar"><span style="width:${((g.count / max) * 100).toFixed(1)}%"></span></div>
+        <em>${g.count} yer · ort. ${oneDecimal(g.avg)}</em>
       </button>`
     )
     .join("");
 }
 
-/* ---------- Mekan kartları ---------- */
+/* ---------- Place cards ---------- */
 
-function siralayici() {
-  const tarihe = (yon) => (a, b) =>
-    !a.tarih - !b.tarih || (a.tarih && b.tarih ? yon * a.tarih.localeCompare(b.tarih) : 0) || trSirala(a.ad, b.ad);
+function getSorter() {
+  const byDate = (dir) => (a, b) =>
+    !a.date - !b.date || (a.date && b.date ? dir * a.date.localeCompare(b.date) : 0) || compareTr(a.name, b.name);
   return {
-    pd: (a, b) => b.puan - a.puan || trSirala(a.ad, b.ad),
-    pa: (a, b) => a.puan - b.puan || trSirala(a.ad, b.ad),
-    td: tarihe(-1),
-    ta: tarihe(1),
-    ad: (a, b) => trSirala(a.ad, b.ad),
-  }[durum.sira];
+    "rating-desc": (a, b) => b.rating - a.rating || compareTr(a.name, b.name),
+    "rating-asc": (a, b) => a.rating - b.rating || compareTr(a.name, b.name),
+    "date-desc": byDate(-1),
+    "date-asc": byDate(1),
+    name: (a, b) => compareTr(a.name, b.name),
+  }[state.sort];
 }
 
-function kartCiz(m) {
-  const kapak = m.fotolar[0];
-  return `<article class="card${kapak ? " has" : ""}">
-    ${kapak ? `<div class="cover"><img src="${esc(kapak)}" alt="" loading="lazy"><span>${m.fotolar.length} fotoğraf</span></div>` : ""}
-    <div class="stamp${m.puan === 10 ? " top" : ""}" aria-label="Puan ${m.puan} / 10">${m.puan}</div>
-    <h3><button class="open" type="button" data-open="${m.id}">${esc(m.ad)}</button></h3>
-    <div class="meta"><span>${esc(m.semt)}</span><span>${esc(m.tur)}</span></div>
-    <span class="date${m.tarih ? "" : " none"}">${m.tarih ? tarihYaz(m.tarih) : "Tarih girilmedi"}</span>
-    <div class="meter" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i < m.puan ? "on" : ""}"></i>`).join("")}</div>
+function renderCard(p) {
+  const cover = p.photos[0];
+  return `<article class="card${cover ? " has" : ""}">
+    ${cover ? `<div class="cover"><img src="${esc(cover)}" alt="" loading="lazy"><span>${p.photos.length} fotoğraf</span></div>` : ""}
+    <div class="stamp${p.rating === 10 ? " top" : ""}" aria-label="Puan ${p.rating} / 10">${p.rating}</div>
+    <h3><button class="open" type="button" data-open="${p.id}">${esc(p.name)}</button></h3>
+    <div class="meta"><span>${esc(p.district)}</span><span>${esc(p.type)}</span></div>
+    <span class="date${p.date ? "" : " none"}">${p.date ? formatDate(p.date) : "Tarih girilmedi"}</span>
+    <div class="meter" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i < p.rating ? "on" : ""}"></i>`).join("")}</div>
   </article>`;
 }
 
-function listeCiz() {
-  const ara = durum.ara.toLocaleLowerCase("tr");
-  const liste = MEKANLAR.filter(
-    (m) =>
-      (durum.semt === "Tümü" || m.semt === durum.semt) &&
-      (durum.tur === "Tümü" || m.tur === durum.tur) &&
-      (!ara || m.ad.toLocaleLowerCase("tr").includes(ara))
-  ).sort(siralayici());
+function renderList() {
+  const q = state.query.toLocaleLowerCase("tr");
+  const list = PLACES.filter(
+    (p) =>
+      (state.district === "Tümü" || p.district === state.district) &&
+      (state.type === "Tümü" || p.type === state.type) &&
+      (!q || p.name.toLocaleLowerCase("tr").includes(q))
+  ).sort(getSorter());
 
-  $("count").textContent = liste.length + " mekan";
-  $("list").innerHTML = liste.length
-    ? liste.map(kartCiz).join("")
+  $("count").textContent = list.length + " mekan";
+  $("list").innerHTML = list.length
+    ? list.map(renderCard).join("")
     : '<div class="empty">Bu süzgece uyan mekan yok. Semt ya da türü değiştirmeyi dene.</div>';
 }
 
-/* ---------- Gezi takvimi ---------- */
+/* ---------- Visit calendar ---------- */
 
-function takvimCiz() {
-  const tarihli = MEKANLAR.filter((m) => m.tarih).sort((a, b) => b.tarih.localeCompare(a.tarih) || trSirala(a.ad, b.ad));
-  const kalan = MEKANLAR.length - tarihli.length;
+function renderCalendar() {
+  const dated = PLACES.filter((p) => p.date).sort((a, b) => b.date.localeCompare(a.date) || compareTr(a.name, b.name));
+  const missing = PLACES.length - dated.length;
 
-  $("calnote").textContent = tarihli.length
-    ? `${tarihli.length} ziyaretin tarihi girildi${kalan ? `, ${kalan} mekan tarih bekliyor` : ""}. İlk ziyaret ${tarihYaz(tarihli.at(-1).tarih)}, son ziyaret ${tarihYaz(tarihli[0].tarih)}.`
-    : "Henüz hiçbir mekana tarih girilmedi. data/mekanlar.json dosyasında \"tarih\" alanını doldurunca burada aya göre sıralanır.";
+  $("calnote").textContent = dated.length
+    ? `${dated.length} ziyaretin tarihi girildi${missing ? `, ${missing} mekan tarih bekliyor` : ""}. İlk ziyaret ${formatDate(dated.at(-1).date)}, son ziyaret ${formatDate(dated[0].date)}.`
+    : "Henüz hiçbir mekana tarih girilmedi. Tarihli ziyaretler burada aya göre sıralanır.";
 
-  const aylar = [];
-  for (const m of tarihli) {
-    const anahtar = m.tarih.slice(0, 7);
-    let ay = aylar.find((a) => a.anahtar === anahtar);
-    if (!ay) aylar.push((ay = { anahtar, liste: [] }));
-    ay.liste.push(m);
+  const months = [];
+  for (const p of dated) {
+    const key = p.date.slice(0, 7);
+    let month = months.find((m) => m.key === key);
+    if (!month) months.push((month = { key, places: [] }));
+    month.places.push(p);
   }
 
-  $("months").innerHTML = aylar.length
-    ? aylar
+  $("months").innerHTML = months.length
+    ? months
         .map(
-          (ay) => `<div class="month">
-          <h3>${tarihOku(ay.anahtar + "-01").toLocaleDateString("tr-TR", { month: "long", year: "numeric" })}</h3>
-          ${ay.liste
+          (m) => `<div class="month">
+          <h3>${parseDate(m.key + "-01").toLocaleDateString("tr-TR", { month: "long", year: "numeric" })}</h3>
+          ${m.places
             .map(
-              (m) => `<button class="visit" type="button" data-open="${m.id}">
-              <span class="d">${tarihOku(m.tarih).getDate()}</span>
-              <span class="th">${m.fotolar[0] ? `<img src="${esc(m.fotolar[0])}" alt="" loading="lazy">` : ""}</span>
-              <span><b>${esc(m.ad)}</b><small>${esc(m.semt)} · ${m.fotolar.length} fotoğraf</small></span>
-              <em>${m.puan}/10</em>
+              (p) => `<button class="visit" type="button" data-open="${p.id}">
+              <span class="d">${parseDate(p.date).getDate()}</span>
+              <span class="th">${p.photos[0] ? `<img src="${esc(p.photos[0])}" alt="" loading="lazy">` : ""}</span>
+              <span><b>${esc(p.name)}</b><small>${esc(p.district)} · ${p.photos.length} fotoğraf</small></span>
+              <em>${p.rating}/10</em>
             </button>`
             )
             .join("")}
@@ -174,126 +176,126 @@ function takvimCiz() {
     : '<div class="empty">Takvim boş. Tarihli ziyaretler burada aya göre görünecek.</div>';
 }
 
-/* ---------- Oteller ---------- */
+/* ---------- Hotels ---------- */
 
-function otellerCiz() {
-  if (!OTELLER.length) return;
-  const favori = OTELLER.reduce((a, b) => (b.puan > a.puan ? b : a));
-  $("hsub").textContent = `${OTELLER.length} otelde kaldım; favorim ${favori.puan} puanla ${favori.ad}.`;
-  $("hotels").innerHTML = [...OTELLER]
-    .sort((a, b) => b.puan - a.puan)
+function renderHotels() {
+  if (!HOTELS.length) return;
+  const favorite = HOTELS.reduce((a, b) => (b.rating > a.rating ? b : a));
+  $("hsub").textContent = `${HOTELS.length} otelde kaldım; favorim ${favorite.rating} puanla ${favorite.name}.`;
+  $("hotels").innerHTML = [...HOTELS]
+    .sort((a, b) => b.rating - a.rating)
     .map(
-      (o) => `<article class="ticket">
-        <div class="l"><small>Konaklama</small><h3>${esc(o.ad)}</h3><p>${esc(o.semt)}</p></div>
-        <div class="r"><div><b>${esc(o.puan)}</b><span>/ 10 puan</span></div></div>
+      (h) => `<article class="ticket">
+        <div class="l"><small>Konaklama</small><h3>${esc(h.name)}</h3><p>${esc(h.district)}</p></div>
+        <div class="r"><div><b>${esc(h.rating)}</b><span>/ 10 puan</span></div></div>
       </article>`
     )
     .join("");
 }
 
-function hepsiniCiz() {
-  ozetCiz();
-  semtCiplerCiz();
-  listeCiz();
-  semtCubuklariCiz();
-  takvimCiz();
-  otellerCiz();
+function renderAll() {
+  renderStats();
+  renderDistrictChips();
+  renderList();
+  renderDistrictBars();
+  renderCalendar();
+  renderHotels();
 }
 
-/* ---------- Mekan penceresi ve fotoğraf görüntüleyici ---------- */
+/* ---------- Place dialog and photo viewer ---------- */
 
-const pencere = $("dlg");
-const mekanBul = (id) => MEKANLAR.find((m) => m.id === id);
+const dialog = $("dlg");
+const findPlace = (id) => PLACES.find((p) => p.id === id);
 
-function pencereAc(id) {
-  const m = mekanBul(id);
-  if (!m) return;
-  durum.acik = id;
-  $("dtitle2").textContent = m.ad;
-  $("dsub").textContent = `${m.semt} · ${m.tur} · ${m.puan}/10`;
-  $("dshow").textContent = m.tarih ? `Ziyaret: ${tarihYaz(m.tarih)}` : "Ziyaret tarihi girilmedi.";
-  $("dshow").className = "date" + (m.tarih ? "" : " none");
-  $("gal").innerHTML = m.fotolar.length
-    ? m.fotolar
+function openDialog(id) {
+  const p = findPlace(id);
+  if (!p) return;
+  state.openId = id;
+  $("dtitle2").textContent = p.name;
+  $("dsub").textContent = `${p.district} · ${p.type} · ${p.rating}/10`;
+  $("dshow").textContent = p.date ? `Ziyaret: ${formatDate(p.date)}` : "Ziyaret tarihi girilmedi.";
+  $("dshow").className = "date" + (p.date ? "" : " none");
+  $("gal").innerHTML = p.photos.length
+    ? p.photos
         .map(
-          (f, i) => `<div class="ph"><button class="v" type="button" data-lb="${i}" aria-label="Fotoğraf ${i + 1}">
-            <img src="${esc(f)}" alt="${esc(m.ad)} fotoğrafı ${i + 1}" loading="lazy"></button></div>`
+          (src, i) => `<div class="ph"><button class="v" type="button" data-lb="${i}" aria-label="Fotoğraf ${i + 1}">
+            <img src="${esc(src)}" alt="${esc(p.name)} fotoğrafı ${i + 1}" loading="lazy"></button></div>`
         )
         .join("")
     : '<div class="empty" style="grid-column:1/-1">Bu mekan için henüz fotoğraf yok.</div>';
-  pencere.showModal();
+  dialog.showModal();
 }
 
-function pencereKapat() {
-  goruntuleyiciKapat();
-  pencere.close();
+function closeDialog() {
+  closeViewer();
+  dialog.close();
 }
 
-let fotoSira = 0;
-function fotoGoster() {
-  const m = mekanBul(durum.acik);
-  if (!m || !m.fotolar.length) return goruntuleyiciKapat();
-  fotoSira = (fotoSira + m.fotolar.length) % m.fotolar.length;
-  $("lbimg").src = m.fotolar[fotoSira];
-  $("lbimg").alt = `${m.ad} fotoğrafı ${fotoSira + 1} / ${m.fotolar.length}`;
+let photoIndex = 0;
+function showPhoto() {
+  const p = findPlace(state.openId);
+  if (!p || !p.photos.length) return closeViewer();
+  photoIndex = (photoIndex + p.photos.length) % p.photos.length;
+  $("lbimg").src = p.photos[photoIndex];
+  $("lbimg").alt = `${p.name} fotoğrafı ${photoIndex + 1} / ${p.photos.length}`;
 }
-function goruntuleyiciAc(i) {
-  fotoSira = i;
-  pencere.appendChild($("lb"));
+function openViewer(i) {
+  photoIndex = i;
+  dialog.appendChild($("lb"));
   $("lb").classList.add("on");
-  fotoGoster();
+  showPhoto();
   $("lbx").focus();
 }
-function goruntuleyiciKapat() {
+function closeViewer() {
   $("lb").classList.remove("on");
 }
 
-/* ---------- Olaylar ---------- */
+/* ---------- Events ---------- */
 
-$("tur").innerHTML = ["Tümü", ...TURLER].map((t) => `<option value="${t}">${t === "Tümü" ? "Tüm türler" : t}</option>`).join("");
+$("type").innerHTML = ["Tümü", ...TYPES].map((t) => `<option value="${t}">${t === "Tümü" ? "Tüm türler" : t}</option>`).join("");
 
 document.addEventListener("click", (e) => {
-  const ac = e.target.closest("[data-open]");
-  if (ac) return pencereAc(ac.dataset.open);
+  const opener = e.target.closest("[data-open]");
+  if (opener) return openDialog(opener.dataset.open);
 
-  const semt = e.target.closest("[data-s]");
-  if (semt) {
-    durum.semt = semt.dataset.s;
-    semtCiplerCiz();
-    listeCiz();
-    if (semt.classList.contains("row")) $("mekanlar").scrollIntoView();
+  const district = e.target.closest("[data-s]");
+  if (district) {
+    state.district = district.dataset.s;
+    renderDistrictChips();
+    renderList();
+    if (district.classList.contains("row")) $("places").scrollIntoView();
   }
 });
 
 $("q").addEventListener("input", (e) => {
-  durum.ara = e.target.value.trim();
-  listeCiz();
+  state.query = e.target.value.trim();
+  renderList();
 });
-$("tur").addEventListener("change", (e) => {
-  durum.tur = e.target.value;
-  listeCiz();
+$("type").addEventListener("change", (e) => {
+  state.type = e.target.value;
+  renderList();
 });
 $("sort").addEventListener("change", (e) => {
-  durum.sira = e.target.value;
-  listeCiz();
+  state.sort = e.target.value;
+  renderList();
 });
 
-$("dclose").addEventListener("click", pencereKapat);
-pencere.addEventListener("click", (e) => e.target === pencere && pencereKapat());
+$("dclose").addEventListener("click", closeDialog);
+dialog.addEventListener("click", (e) => e.target === dialog && closeDialog());
 $("gal").addEventListener("click", (e) => {
-  const foto = e.target.closest("[data-lb]");
-  if (foto) goruntuleyiciAc(Number(foto.dataset.lb));
+  const thumb = e.target.closest("[data-lb]");
+  if (thumb) openViewer(Number(thumb.dataset.lb));
 });
 
-$("lbp").addEventListener("click", () => { fotoSira--; fotoGoster(); });
-$("lbn").addEventListener("click", () => { fotoSira++; fotoGoster(); });
-$("lbx").addEventListener("click", goruntuleyiciKapat);
-$("lb").addEventListener("click", (e) => e.target.id === "lb" && goruntuleyiciKapat());
+$("lbp").addEventListener("click", () => { photoIndex--; showPhoto(); });
+$("lbn").addEventListener("click", () => { photoIndex++; showPhoto(); });
+$("lbx").addEventListener("click", closeViewer);
+$("lb").addEventListener("click", (e) => e.target.id === "lb" && closeViewer());
 document.addEventListener("keydown", (e) => {
   if (!$("lb").classList.contains("on")) return;
-  if (e.key === "ArrowLeft") { fotoSira--; fotoGoster(); }
-  if (e.key === "ArrowRight") { fotoSira++; fotoGoster(); }
-  if (e.key === "Escape") { e.preventDefault(); goruntuleyiciKapat(); }
+  if (e.key === "ArrowLeft") { photoIndex--; showPhoto(); }
+  if (e.key === "ArrowRight") { photoIndex++; showPhoto(); }
+  if (e.key === "Escape") { e.preventDefault(); closeViewer(); }
 });
 
-veriYukle();
+loadData();

@@ -1,0 +1,144 @@
+{
+  "places": [
+    {
+      "name": "İstanbul Deniz Müzesi",
+      "district": "Beşiktaş",
+      "rating": 9,
+      "type": "Müze",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Barbaros Hayrettin Paşa Türbesi",
+      "district": "Beşiktaş",
+      "rating": 6,
+      "type": "Tarihi yapı",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Yerebatan Sarnıcı",
+      "district": "Fatih",
+      "rating": 8,
+      "type": "Tarihi yapı",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Gülhane Parkı",
+      "district": "Fatih",
+      "rating": 7,
+      "type": "Park ve koru",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Dolmabahçe Sarayı",
+      "district": "Beşiktaş",
+      "rating": 10,
+      "type": "Saray",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Resim Müzesi",
+      "district": "Beşiktaş",
+      "rating": 9,
+      "type": "Müze",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "İstiklal Caddesi",
+      "district": "Beyoğlu",
+      "rating": 8,
+      "type": "Cadde ve çarşı",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Süleymaniye Camii",
+      "district": "Fatih",
+      "rating": 8,
+      "type": "Cami",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Vefa Bozacısı",
+      "district": "Fatih",
+      "rating": 8,
+      "type": "Yeme içme",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Mihrimah Sultan Camii",
+      "district": "Üsküdar",
+      "rating": 7,
+      "type": "Cami",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Ortaköy Kumpirci Sokağı",
+      "district": "Ortaköy",
+      "rating": 10,
+      "type": "Yeme içme",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Rumeli Hisarı",
+      "district": "Sarıyer",
+      "rating": 8,
+      "type": "Tarihi yapı",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Yıldız Sarayı",
+      "district": "Beşiktaş",
+      "rating": 9,
+      "type": "Saray",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Yıldız Korusu",
+      "district": "Beşiktaş",
+      "rating": 9,
+      "type": "Park ve koru",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Kapalı Çarşı",
+      "district": "Fatih",
+      "rating": 6,
+      "type": "Cadde ve çarşı",
+      "date": "",
+      "photos": []
+    },
+    {
+      "name": "Galata Köprüsü",
+      "district": "Beyoğlu",
+      "rating": 7,
+      "type": "Tarihi yapı",
+      "date": "",
+      "photos": []
+    }
+  ],
+  "hotels": [
+    {
+      "name": "Ortaköy Suites Hotel",
+      "district": "Ortaköy",
+      "rating": 10
+    },
+    {
+      "name": "Lucky Hotel Istanbul",
+      "district": "Fatih",
+      "rating": 8
+    }
+  ]
+}
