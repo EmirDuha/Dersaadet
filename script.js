@@ -21,33 +21,46 @@ const formatDate = (s) => parseDate(s).toLocaleDateString("tr-TR", { day: "numer
 // Place types, shown on the page as they are written here
 const TYPES = ["Müze", "Saray", "Cami", "Tarihi yapı", "Park ve koru", "Cadde ve çarşı", "Yeme içme", "Diğer"];
 
+let DATA = { places: [], hotels: [] }; // raw contents of places.json
 let PLACES = [];
 let HOTELS = [];
+
+// Hooks that admin.js overrides in owner mode; visitors always use these defaults
+const hooks = {
+  loadJson: async () => {
+    const res = await fetch("places.json", { cache: "no-cache" });
+    if (!res.ok) throw new Error(res.status);
+    return res.json();
+  },
+  photoSrc: (path) => path,
+};
 const state = { district: "Tümü", type: "Tümü", query: "", sort: "rating-desc", openId: null };
 
 /* ---------- Data ---------- */
 
 async function loadData() {
   try {
-    const res = await fetch("places.json");
-    if (!res.ok) throw new Error(res.status);
-    const data = await res.json();
-    PLACES = (data.places || []).map((p, i) => ({
-      id: "p" + i,
-      name: String(p.name),
-      district: String(p.district),
-      rating: Number(p.rating),
-      type: TYPES.includes(p.type) ? p.type : "Diğer",
-      date: isValidDate(p.date) ? p.date : "",
-      photos: Array.isArray(p.photos) ? p.photos.map(String) : [],
-    }));
-    HOTELS = data.hotels || [];
-    renderAll();
+    applyData(await hooks.loadJson());
   } catch (err) {
     $("list").innerHTML =
       '<div class="empty">Veri yüklenemedi. Sayfayı dosyadan çift tıklayarak değil, bir sunucu üzerinden aç (ör. VS Code Live Server).</div>';
     console.error(err);
   }
+}
+
+function applyData(data) {
+  DATA = { places: data.places || [], hotels: data.hotels || [] };
+  PLACES = DATA.places.map((p, i) => ({
+    id: "p" + i,
+    name: String(p.name),
+    district: String(p.district),
+    rating: Number(p.rating),
+    type: TYPES.includes(p.type) ? p.type : "Diğer",
+    date: isValidDate(p.date) ? p.date : "",
+    photos: Array.isArray(p.photos) ? p.photos.map(String) : [],
+  }));
+  HOTELS = DATA.hotels;
+  renderAll();
 }
 
 /* ---------- Summary and districts ---------- */
@@ -80,6 +93,12 @@ function renderDistrictChips() {
 
 function renderDistrictBars() {
   const groups = districtGroups();
+  if (!groups.length) {
+    $("dtitle").textContent = "Semtler";
+    $("dnote").textContent = "Henüz mekan yok.";
+    $("rows").innerHTML = "";
+    return;
+  }
   const max = Math.max(...groups.map((g) => g.count));
   const best = [...groups].sort((a, b) => b.avg - a.avg)[0];
   const top = groups[0];
@@ -113,7 +132,7 @@ function getSorter() {
 function renderCard(p) {
   const cover = p.photos[0];
   return `<article class="card${cover ? " has" : ""}">
-    ${cover ? `<div class="cover"><img src="${esc(cover)}" alt="" loading="lazy"><span>${p.photos.length} fotoğraf</span></div>` : ""}
+    ${cover ? `<div class="cover"><img src="${esc(hooks.photoSrc(cover))}" alt="" loading="lazy"><span>${p.photos.length} fotoğraf</span></div>` : ""}
     <div class="stamp${p.rating === 10 ? " top" : ""}" aria-label="Puan ${p.rating} / 10">${p.rating}</div>
     <h3><button class="open" type="button" data-open="${p.id}">${esc(p.name)}</button></h3>
     <div class="meta"><span>${esc(p.district)}</span><span>${esc(p.type)}</span></div>
@@ -164,7 +183,7 @@ function renderCalendar() {
             .map(
               (p) => `<button class="visit" type="button" data-open="${p.id}">
               <span class="d">${parseDate(p.date).getDate()}</span>
-              <span class="th">${p.photos[0] ? `<img src="${esc(p.photos[0])}" alt="" loading="lazy">` : ""}</span>
+              <span class="th">${p.photos[0] ? `<img src="${esc(hooks.photoSrc(p.photos[0]))}" alt="" loading="lazy">` : ""}</span>
               <span><b>${esc(p.name)}</b><small>${esc(p.district)} · ${p.photos.length} fotoğraf</small></span>
               <em>${p.rating}/10</em>
             </button>`
@@ -219,11 +238,12 @@ function openDialog(id) {
     ? p.photos
         .map(
           (src, i) => `<div class="ph"><button class="v" type="button" data-lb="${i}" aria-label="Fotoğraf ${i + 1}">
-            <img src="${esc(src)}" alt="${esc(p.name)} fotoğrafı ${i + 1}" loading="lazy"></button></div>`
+            <img src="${esc(hooks.photoSrc(src))}" alt="${esc(p.name)} fotoğrafı ${i + 1}" loading="lazy"></button></div>`
         )
         .join("")
     : '<div class="empty" style="grid-column:1/-1">Bu mekan için henüz fotoğraf yok.</div>';
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
+  document.dispatchEvent(new CustomEvent("placeopen", { detail: { id, index: Number(id.slice(1)) } }));
 }
 
 function closeDialog() {
@@ -236,7 +256,7 @@ function showPhoto() {
   const p = findPlace(state.openId);
   if (!p || !p.photos.length) return closeViewer();
   photoIndex = (photoIndex + p.photos.length) % p.photos.length;
-  $("lbimg").src = p.photos[photoIndex];
+  $("lbimg").src = hooks.photoSrc(p.photos[photoIndex]);
   $("lbimg").alt = `${p.name} fotoğrafı ${photoIndex + 1} / ${p.photos.length}`;
 }
 function openViewer(i) {
@@ -298,4 +318,31 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { e.preventDefault(); closeViewer(); }
 });
 
-loadData();
+// Owner mode: admin.js is only loaded in a browser that has signed in (or via #admin)
+const ADMIN_KEY = "dersaadet-token";
+let ownerMode = location.hash === "#admin";
+try {
+  ownerMode = ownerMode || !!localStorage.getItem(ADMIN_KEY);
+} catch (e) {}
+
+let adminLoaded = false;
+function loadAdmin(done) {
+  if (adminLoaded) return done?.();
+  adminLoaded = true;
+  const css = document.createElement("link");
+  css.rel = "stylesheet";
+  css.href = "admin.css";
+  document.head.appendChild(css);
+  const js = document.createElement("script");
+  js.src = "admin.js";
+  js.onload = js.onerror = () => done?.();
+  document.body.appendChild(js);
+}
+
+if (ownerMode) loadAdmin(loadData);
+else loadData();
+
+// Typing #admin into the address bar on an open page does not reload it
+window.addEventListener("hashchange", () => {
+  if (location.hash === "#admin") loadAdmin();
+});
