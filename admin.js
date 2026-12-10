@@ -1,8 +1,9 @@
 // Dersaadet owner tools. Loaded by script.js only in a browser that has signed in
 // (or when the page is opened with #admin). Visitors never download this file.
 //
-// Every save is a single commit to the repo through the GitHub API, so the
-// public site updates itself after GitHub Pages rebuilds (usually 1-2 minutes).
+// Edits are kept in this browser first. "Gönder" sends all of them to the repo
+// as a single commit through the GitHub API; GitHub Pages then rebuilds the
+// public site (usually 1-2 minutes).
 
 (() => {
   const OWNER = "EmirDuha";
@@ -18,7 +19,15 @@
     token = localStorage.getItem(ADMIN_KEY) || "";
   } catch (e) {}
 
-  // Freshly uploaded photos are shown from memory until GitHub serves them
+  // The last commit we know is on GitHub, and the places.json inside it
+  const repo = { sha: null, treeSha: null, json: null };
+  // Local copy with the edits that have not been sent yet
+  let work = null;
+  // Resized photos waiting to be uploaded: path -> Blob
+  const pendingPhotos = {};
+  // What changed, for the list in the bar and the commit message: [{ kind, name }]
+  let changes = [];
+  // Photos shown from memory until GitHub serves them: path -> object URL
   const previews = {};
 
   /* ---------- Small helpers ---------- */
@@ -28,6 +37,8 @@
     t.innerHTML = html.trim();
     return t.content.firstElementChild;
   };
+
+  const clone = (obj) => JSON.parse(JSON.stringify(obj));
 
   const slugify = (s) =>
     s
@@ -80,12 +91,25 @@
     return res;
   }
 
-  // Always read places.json from the repo itself, not from the (possibly stale) Pages copy
-  async function fetchRepoData() {
-    const res = await gh(`/contents/places.json?ref=${BRANCH}&t=${Date.now()}`, {
+  const ghJson = async (path, options) => (await gh(path, options)).json();
+  const post = (path, body) => ghJson(path, { method: "POST", body: JSON.stringify(body) });
+
+  // Reads the newest commit on the branch and the places.json inside it
+  async function loadRepo() {
+    const ref = await ghJson(`/git/ref/heads/${BRANCH}`);
+    const commit = await ghJson(`/git/commits/${ref.object.sha}`);
+    const res = await gh(`/contents/places.json?ref=${ref.object.sha}`, {
       headers: { Accept: "application/vnd.github.raw+json" },
     });
-    return JSON.parse(await res.text());
+    const json = JSON.parse(await res.text());
+    json.places ??= [];
+    json.hotels ??= [];
+    repo.sha = ref.object.sha;
+    repo.treeSha = commit.tree.sha;
+    repo.json = json;
+    work = clone(json);
+    changes = [];
+    return work;
   }
 
   const blobToBase64 = (blob) =>
@@ -96,29 +120,30 @@
       r.readAsDataURL(blob);
     });
 
-  // Writes all changes as one commit: files = [{ path, text } | { path, blob } | { path, remove: true }]
-  async function commit(message, files) {
-    const ref = await (await gh(`/git/ref/heads/${BRANCH}`)).json();
-    const parent = await (await gh(`/git/commits/${ref.object.sha}`)).json();
-
+  // Writes all files as one commit on top of repo.sha.
+  // files = [{ path, text } | { path, blob } | { path, remove: true }]
+  // The branch is moved without force, so GitHub refuses (422) if someone
+  // else pushed in the meantime instead of silently overwriting their work.
+  async function commit(message, files, onProgress) {
     const tree = [];
+    let uploaded = 0;
+    const photoCount = files.filter((f) => f.blob).length;
     for (const f of files) {
       if (f.remove) {
         tree.push({ path: f.path, mode: "100644", type: "blob", sha: null });
         continue;
       }
-      const body = f.blob
-        ? { content: await blobToBase64(f.blob), encoding: "base64" }
-        : { content: f.text, encoding: "utf-8" };
-      const blob = await (await gh("/git/blobs", { method: "POST", body: JSON.stringify(body) })).json();
+      if (f.blob) onProgress?.(`Fotoğraf yükleniyor (${++uploaded}/${photoCount})…`);
+      const body = f.blob ? { content: await blobToBase64(f.blob), encoding: "base64" } : { content: f.text, encoding: "utf-8" };
+      const blob = await post("/git/blobs", body);
       tree.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
     }
-
-    const newTree = await (await gh("/git/trees", { method: "POST", body: JSON.stringify({ base_tree: parent.tree.sha, tree }) })).json();
-    const newCommit = await (
-      await gh("/git/commits", { method: "POST", body: JSON.stringify({ message, tree: newTree.sha, parents: [ref.object.sha] }) })
-    ).json();
-    await gh(`/git/refs/heads/${BRANCH}`, { method: "PATCH", body: JSON.stringify({ sha: newCommit.sha }) });
+    onProgress?.("Commit oluşturuluyor…");
+    const newTree = await post("/git/trees", { base_tree: repo.treeSha, tree });
+    const newCommit = await post("/git/commits", { message, tree: newTree.sha, parents: [repo.sha] });
+    await gh(`/git/refs/heads/${BRANCH}`, { method: "PATCH", body: JSON.stringify({ sha: newCommit.sha, force: false }) });
+    repo.sha = newCommit.sha;
+    repo.treeSha = newTree.sha;
   }
 
   /* ---------- Photos ---------- */
@@ -136,13 +161,162 @@
     );
   }
 
+  /* ---------- Change list ---------- */
+
+  function record(kind, name, oldName = name) {
+    const i = changes.findIndex((c) => c.name === oldName);
+    const prev = i >= 0 ? changes[i] : null;
+    if (kind === "Update") {
+      if (prev) prev.name = name; // an added or already updated place stays one entry
+      else changes.push({ kind, name });
+    } else if (kind === "Delete") {
+      if (prev) changes.splice(i, 1);
+      if (prev?.kind !== "Add") changes.push({ kind, name }); // adding then deleting cancels out
+    } else {
+      changes.push({ kind, name });
+    }
+    updateBar();
+  }
+
+  const KIND_TR = { Add: "Eklendi", Update: "Değiştirildi", Delete: "Silindi" };
+
+  function commitMessage() {
+    if (changes.length === 1) return `${changes[0].kind} ${changes[0].name}`;
+    return `Update places (${changes.length} changes)\n\n` + changes.map((c) => `- ${c.kind} ${c.name}`).join("\n");
+  }
+
+  /* ---------- Bar ---------- */
+
+  let bar = null;
+
+  function buildBar() {
+    bar = el(`<div class="adm-bar">
+      <div class="adm-list" hidden><ul></ul></div>
+      <button type="button" class="adm-count" data-a="list" aria-expanded="false"></button>
+      <button type="button" data-a="new">Yeni yer ekle</button>
+      <button type="button" class="adm-send" data-a="send">Gönder</button>
+      <button type="button" data-a="discard">Geri al</button>
+      <button type="button" data-a="logout">Çıkış yap</button>
+    </div>`);
+    bar.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-a]");
+      if (!btn || btn.disabled) return;
+      const a = btn.dataset.a;
+      if (a === "list") toggleList();
+      if (a === "new") openEditor(null);
+      if (a === "send") publish();
+      if (a === "discard") confirmTwice(btn, "Hepsi silinsin mi?", discard);
+      if (a === "logout") changes.length ? confirmTwice(btn, "Gönderilmemiş değişiklikler silinecek. Emin misin?", logout) : logout();
+    });
+    document.body.appendChild(bar);
+    updateBar();
+  }
+
+  // A button that must be pressed twice; the second press runs the action
+  function confirmTwice(btn, question, action) {
+    if (btn.dataset.armed) {
+      delete btn.dataset.armed;
+      action();
+      return;
+    }
+    const label = btn.textContent;
+    btn.dataset.armed = "1";
+    btn.textContent = question;
+    setTimeout(() => {
+      if (btn.dataset.armed) {
+        delete btn.dataset.armed;
+        btn.textContent = label;
+      }
+    }, 4000);
+  }
+
+  function toggleList(force) {
+    const box = bar.querySelector(".adm-list");
+    const open = force ?? box.hidden;
+    box.hidden = !open || !changes.length;
+    bar.querySelector(".adm-count").setAttribute("aria-expanded", String(!box.hidden));
+  }
+
+  function updateBar() {
+    if (!bar) return;
+    const n = changes.length;
+    bar.classList.toggle("dirty", n > 0);
+    bar.querySelector(".adm-count").textContent = n ? `${n} değişiklik gönderilmedi` : "Her şey gönderildi";
+    bar.querySelector(".adm-count").disabled = !n;
+    bar.querySelector('[data-a="send"]').disabled = !n;
+    bar.querySelector('[data-a="discard"]').disabled = !n;
+    bar.querySelector(".adm-list ul").innerHTML = changes
+      .map((c) => `<li><b>${KIND_TR[c.kind]}:</b> ${esc(c.name)}</li>`)
+      .join("");
+    if (!n) toggleList(false);
+  }
+
+  function setBarBusy(busy, text) {
+    bar.querySelectorAll("button").forEach((b) => (b.disabled = busy || (b.dataset.a !== "new" && b.dataset.a !== "logout" && !changes.length)));
+    if (busy) bar.querySelector(".adm-count").textContent = text;
+    else updateBar();
+  }
+
+  /* ---------- Publish / discard ---------- */
+
+  async function publish() {
+    if (!changes.length) return;
+    const used = new Set(work.places.flatMap((p) => p.photos || []));
+    const files = [];
+    for (const [path, blob] of Object.entries(pendingPhotos)) {
+      if (used.has(path)) files.push({ path, blob });
+    }
+    // Photos that were in the repo but no place uses any more are deleted
+    for (const path of new Set(repo.json.places.flatMap((p) => p.photos || []))) {
+      if (!used.has(path) && path.startsWith("img/")) files.push({ path, remove: true });
+    }
+    files.push({ path: "places.json", text: JSON.stringify(work, null, 2) + "\n" });
+
+    const count = changes.length;
+    setBarBusy(true, "Gönderiliyor…");
+    try {
+      await commit(commitMessage(), files, (text) => setBarBusy(true, text));
+      repo.json = clone(work);
+      for (const path of Object.keys(pendingPhotos)) delete pendingPhotos[path];
+      changes = [];
+      setBarBusy(false);
+      toast(`${count} değişiklik gönderildi. Herkese açık sitede görünmesi 1–2 dakika sürebilir.`);
+    } catch (err) {
+      console.error(err);
+      setBarBusy(false);
+      toast(
+        err.status === 422 || err.status === 409
+          ? "Repo bu sırada başka bir yerden değişti (ör. bilgisayarından push). Değişiklikleri not alıp Geri al'a bas, sayfayı yenile ve tekrar yap."
+          : errorText(err),
+        true
+      );
+    }
+  }
+
+  function discard() {
+    work = clone(repo.json);
+    for (const path of Object.keys(pendingPhotos)) delete pendingPhotos[path];
+    changes = [];
+    applyData(work);
+    if (dialog.open) dialog.close();
+    updateBar();
+    toast("Gönderilmemiş değişiklikler geri alındı.");
+  }
+
+  function errorText(err) {
+    if (err.status === 401) return "Anahtarın geçersiz ya da süresi dolmuş. Çıkış yapıp yeniden giriş yap.";
+    if (err.status === 403 || err.status === 404) return "Anahtarın bu repoya yazma izni yok.";
+    return "Gönderilemedi. İnternet bağlantını kontrol edip tekrar dene; değişikliklerin duruyor.";
+  }
+
   /* ---------- Owner mode setup ---------- */
 
   function enterOwnerMode() {
     const publicLoad = hooks.loadJson;
     hooks.loadJson = async () => {
+      if (work) return work;
       try {
-        return await fetchRepoData();
+        return await loadRepo();
       } catch (err) {
         toast(err.status === 401 ? "Anahtarın geçersiz ya da süresi dolmuş. Çıkış yapıp yeniden giriş yap." : "Repodan okunamadı; sitedeki kopya gösteriliyor.", true);
         return publicLoad();
@@ -150,17 +324,7 @@
     };
     hooks.photoSrc = (path) => previews[path] || (path.startsWith("img/") ? RAW + encodeURI(path) : path);
 
-    const bar = el(`<div class="adm-bar">
-      <span>Yönetici modu</span>
-      <button type="button" data-a="new">Yeni yer ekle</button>
-      <button type="button" data-a="logout">Çıkış yap</button>
-    </div>`);
-    bar.addEventListener("click", (e) => {
-      const a = e.target.closest("[data-a]")?.dataset.a;
-      if (a === "new") openEditor(null);
-      if (a === "logout") logout();
-    });
-    document.body.appendChild(bar);
+    buildBar();
 
     // An "edit" button in the header of the place dialog
     document.addEventListener("placeopen", (e) => {
@@ -170,11 +334,21 @@
         btn = el('<button type="button" class="adm-edit">Düzenle</button>');
         header.insertBefore(btn, $("dclose"));
       }
+      btn.hidden = !work;
       btn.onclick = () => openEditor(e.detail.index);
+    });
+
+    // Warn before leaving the page with unsent edits
+    window.addEventListener("beforeunload", (e) => {
+      if (changes.length) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
     });
   }
 
   function logout() {
+    changes = [];
     try {
       localStorage.removeItem(ADMIN_KEY);
     } catch (e) {}
@@ -214,15 +388,15 @@
       status.textContent = "Kontrol ediliyor…";
       status.classList.remove("err");
       try {
-        const repo = await (await gh("")).json();
-        if (!repo.permissions?.push) throw Object.assign(new Error("no push"), { status: 403 });
+        const info = await ghJson("");
+        if (!info.permissions?.push) throw Object.assign(new Error("no push"), { status: 403 });
         localStorage.setItem(ADMIN_KEY, token);
         box.close();
         box.remove();
         history.replaceState(null, "", location.pathname);
         enterOwnerMode();
         await loadData();
-        toast("Giriş yapıldı. Kartlardan düzenleyebilir, alttan yeni yer ekleyebilirsin.");
+        toast("Giriş yapıldı. Değişikliklerin önce burada birikir, hazır olunca Gönder'e bas.");
       } catch (err) {
         token = "";
         status.textContent =
@@ -253,14 +427,15 @@
           <legend>Fotoğraflar</legend>
           <div class="adm-photos" id="adm-photos"></div>
           <label class="adm-file">Fotoğraf seç<input id="adm-files" type="file" accept="image/*" multiple></label>
-          <p class="adm-hint">Fotoğraflar yüklenmeden önce ${MAX_SIDE} piksele küçültülür. İlk fotoğraf kapak olur.</p>
+          <p class="adm-hint">Fotoğraflar ${MAX_SIDE} piksele küçültülür. İlk fotoğraf kapak olur.</p>
         </fieldset>
         <p class="adm-status" aria-live="polite"></p>
         <div class="adm-actions">
-          <button type="submit" class="adm-primary">Kaydet</button>
+          <button type="submit" class="adm-primary">Tamam</button>
           <button type="button" class="adm-ghost" data-a="close">Vazgeç</button>
           <button type="button" class="adm-danger" data-a="delete">Mekanı sil</button>
         </div>
+        <p class="adm-hint">Değişiklikler önce bu tarayıcıda birikir; alttaki çubuktan Gönder'e basınca repoya gider.</p>
       </form>
     </dialog>`);
     document.body.appendChild(editor);
@@ -282,7 +457,9 @@
       if (b.dataset.do === "first" && i > 0) list.unshift(...list.splice(i, 1));
       drawPhotos();
     });
-    editor.querySelector('[data-a="delete"]').addEventListener("click", onDelete);
+    editor.querySelector('[data-a="delete"]').addEventListener("click", (e) =>
+      confirmTwice(e.currentTarget, "Emin misin? Tekrar bas", onDelete)
+    );
     editor.querySelector("form").addEventListener("submit", onSave);
   }
 
@@ -294,7 +471,7 @@
             (p, i) => `<figure>
           <img src="${esc(p.file ? p.url : hooks.photoSrc(p.path))}" alt="">
           ${i === 0 ? '<span class="adm-cover">Kapak</span>' : ""}
-          ${p.file ? '<span class="adm-new">Yeni</span>' : ""}
+          ${p.file || pendingPhotos[p.path] ? '<span class="adm-new">Yeni</span>' : ""}
           <figcaption>
             ${i > 0 ? `<button type="button" data-do="first" data-i="${i}">Kapak yap</button>` : ""}
             <button type="button" data-do="remove" data-i="${i}">Kaldır</button>
@@ -311,16 +488,15 @@
     s.classList.toggle("err", isError);
   }
 
+  function setBusy(busy) {
+    editor.querySelectorAll("button, input, select").forEach((x) => (x.disabled = busy));
+  }
+
   function openEditor(index) {
+    if (!work) return toast("Repo henüz okunamadı; sayfayı yenileyip tekrar dene.", true);
     if (!editor) buildEditor();
-    const place = index === null ? null : DATA.places[index];
-    editor.state = {
-      index,
-      originalName: place?.name ?? null,
-      originalPhotos: place?.photos ? [...place.photos] : [],
-      photos: (place?.photos || []).map((path) => ({ path })),
-      armedDelete: false,
-    };
+    const place = index === null ? null : work.places[index];
+    editor.state = { index, photos: (place?.photos || []).map((path) => ({ path })) };
     editor.querySelector("#adm-ed-t").textContent = place ? `${place.name} düzenleniyor` : "Yeni yer ekle";
     editor.querySelector("#adm-name").value = place?.name ?? "";
     editor.querySelector("#adm-district").value = place?.district ?? "";
@@ -328,37 +504,19 @@
     editor.querySelector("#adm-rating").value = place?.rating ?? 8;
     editor.querySelector("#adm-date").value = place?.date ?? "";
     editor.querySelector("#adm-date").max = today();
-    editor.querySelector("#adm-districts").innerHTML = [...new Set(DATA.places.map((p) => p.district))]
+    editor.querySelector("#adm-districts").innerHTML = [...new Set(work.places.map((p) => p.district))]
       .map((d) => `<option value="${esc(d)}">`)
       .join("");
     const del = editor.querySelector('[data-a="delete"]');
     del.hidden = !place;
     del.textContent = "Mekanı sil";
+    delete del.dataset.armed;
     setStatus("");
+    setBusy(false);
     drawPhotos();
     if (dialog.open) dialog.close();
     editor.showModal();
     editor.querySelector("#adm-name").focus();
-  }
-
-  function setBusy(busy) {
-    editor.querySelectorAll("button, input, select").forEach((x) => (x.disabled = busy));
-  }
-
-  // Finds the place being edited in the latest repo data
-  function findInRepo(data) {
-    const s = editor.state;
-    const i = data.places.findIndex((p) => p.name === s.originalName);
-    if (i < 0) throw Object.assign(new Error("missing"), { status: "missing" });
-    return i;
-  }
-
-  function errorText(err) {
-    if (err.status === "missing") return "Bu mekan repoda bulunamadı. Sayfayı yenileyip tekrar dene.";
-    if (err.status === 401) return "Anahtarın geçersiz ya da süresi dolmuş. Çıkış yapıp yeniden giriş yap.";
-    if (err.status === 403 || err.status === 404) return "Anahtarın bu repoya yazma izni yok.";
-    if (err.status === 409 || err.status === 422) return "Repo bu sırada değişti. Tekrar kaydet.";
-    return "Kaydedilemedi. İnternet bağlantını kontrol edip tekrar dene.";
   }
 
   async function onSave(e) {
@@ -373,19 +531,11 @@
     if (!name || !district) return setStatus("Ad ve semt gerekli.", true);
     if (!(rating >= 1 && rating <= 10)) return setStatus("Puan 1 ile 10 arasında olmalı.", true);
     if (date && (!isValidDate(date) || date > today())) return setStatus("Tarih bugünden ileri olamaz.", true);
+    if (work.places.some((p, i) => i !== s.index && p.name === name)) return setStatus("Bu adda bir mekan zaten var.", true);
 
     setBusy(true);
     try {
-      setStatus("Repodaki son hali alınıyor…");
-      const data = await fetchRepoData();
-      data.places ??= [];
-      const index = s.index === null ? -1 : findInRepo(data);
-      if (data.places.some((p, i) => i !== index && p.name === name)) {
-        throw Object.assign(new Error("dup"), { status: "dup" });
-      }
-
-      // Resize new photos and give them file names
-      const files = [];
+      // New photos are resized now and uploaded later with "Gönder"
       const photos = [];
       const stamp = Date.now();
       let n = 0;
@@ -400,76 +550,41 @@
         try {
           blob = await resize(p.file);
         } catch {
-          throw Object.assign(new Error("image"), { status: "image" });
+          setBusy(false);
+          return setStatus("Bir fotoğraf açılamadı. iPhone'un HEIC dosyalarını JPEG olarak paylaşmayı dene.", true);
         }
         const path = `img/${slugify(name)}-${stamp}-${n}.jpg`;
-        files.push({ path, blob });
+        pendingPhotos[path] = blob;
         previews[path] = URL.createObjectURL(blob);
         photos.push(path);
       }
 
-      // Photos taken out of this place are deleted from the repo too
-      const stillUsed = new Set(data.places.flatMap((p, i) => (i === index ? [] : p.photos || [])));
-      for (const old of s.originalPhotos) {
-        if (!photos.includes(old) && old.startsWith("img/") && !stillUsed.has(old)) files.push({ path: old, remove: true });
+      const place = { name, district, rating, type, date, photos };
+      if (s.index === null) {
+        work.places.push(place);
+        record("Add", name);
+      } else {
+        const oldName = work.places[s.index].name;
+        work.places[s.index] = place;
+        record("Update", name, oldName);
       }
 
-      const place = { name, district, rating, type, date, photos };
-      if (index < 0) data.places.push(place);
-      else data.places[index] = place;
-      files.push({ path: "places.json", text: JSON.stringify(data, null, 2) + "\n" });
-
-      setStatus("Kaydediliyor…");
-      await commit(index < 0 ? `Add ${name}` : `Update ${name}`, files);
-
-      applyData(data);
+      applyData(work);
       editor.close();
-      openDialog("p" + (index < 0 ? data.places.length - 1 : index));
-      toast("Kaydedildi. Herkese açık sitede görünmesi 1–2 dakika sürebilir.");
-    } catch (err) {
-      console.error(err);
-      setStatus(
-        err.status === "dup"
-          ? "Bu adda bir mekan zaten var."
-          : err.status === "image"
-            ? "Bir fotoğraf açılamadı. iPhone'un HEIC dosyalarını JPEG olarak paylaşmayı dene."
-            : errorText(err),
-        true
-      );
+      openDialog("p" + (s.index === null ? work.places.length - 1 : s.index));
+      toast("Değişiklik eklendi. Bitirince alttan Gönder'e bas.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function onDelete() {
+  function onDelete() {
     const s = editor.state;
-    const btn = editor.querySelector('[data-a="delete"]');
-    if (!s.armedDelete) {
-      s.armedDelete = true;
-      btn.textContent = "Emin misin? Tekrar bas";
-      return;
-    }
-    setBusy(true);
-    try {
-      setStatus("Siliniyor…");
-      const data = await fetchRepoData();
-      const index = findInRepo(data);
-      const [removed] = data.places.splice(index, 1);
-      const stillUsed = new Set(data.places.flatMap((p) => p.photos || []));
-      const files = (removed.photos || [])
-        .filter((p) => p.startsWith("img/") && !stillUsed.has(p))
-        .map((path) => ({ path, remove: true }));
-      files.push({ path: "places.json", text: JSON.stringify(data, null, 2) + "\n" });
-      await commit(`Delete ${removed.name}`, files);
-      applyData(data);
-      editor.close();
-      toast(`${removed.name} silindi.`);
-    } catch (err) {
-      console.error(err);
-      setStatus(errorText(err), true);
-    } finally {
-      setBusy(false);
-    }
+    const [removed] = work.places.splice(s.index, 1);
+    record("Delete", removed.name);
+    applyData(work);
+    editor.close();
+    toast(`${removed.name} silinecek. Gönder'e basınca repodan da kalkar.`);
   }
 
   /* ---------- Start ---------- */

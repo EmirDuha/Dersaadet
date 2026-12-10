@@ -13,7 +13,7 @@
   gap: 8px 12px;
   width: max-content;
   max-width: calc(100vw - 24px);
-  padding: 8px 10px 8px 18px;
+  padding: 8px 10px;
   background: var(--sea);
   color: #fff;
   border: 2px solid var(--gold);
@@ -21,7 +21,6 @@
   box-shadow: 0 10px 30px #0006;
   font-size: 16px;
 }
-.adm-bar span { font-style: italic; color: #e8dfc6; }
 .adm-bar button,
 .adm-edit {
   min-height: 40px;
@@ -34,9 +33,31 @@
   font-size: 15px;
   cursor: pointer;
 }
-.adm-bar button:hover,
+.adm-bar button:hover:not(:disabled),
 .adm-edit:hover { background: #ffffff33; }
-.adm-bar [data-a="new"] { background: var(--red); border-color: var(--red); font-weight: 700; }
+.adm-bar button:disabled { opacity: 0.45; cursor: default; }
+.adm-bar .adm-count { border-color: transparent; background: none; font-style: italic; color: #e8dfc6; padding-inline: 6px; }
+.adm-bar .adm-count:disabled { opacity: 1; }
+.adm-bar.dirty .adm-count { color: #fff; font-style: normal; font-weight: 700; text-decoration: underline dotted; }
+.adm-bar [data-a="new"] { background: none; }
+.adm-bar .adm-send { background: var(--red); border-color: var(--red); font-weight: 700; }
+.adm-bar .adm-send:disabled { background: #ffffff1f; border-color: var(--gold); }
+.adm-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  max-height: 40vh;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--ink);
+  border: 2px solid var(--gold);
+  border-radius: 6px;
+  box-shadow: 0 10px 30px #0005;
+  padding: 10px 16px;
+}
+.adm-list ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.adm-list b { color: var(--cob); }
 .adm-edit { align-self: start; margin-right: 8px; height: 44px; }
 .dh { grid-template-columns: minmax(0, 1fr) auto auto; }
 
