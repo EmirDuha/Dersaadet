@@ -1,32 +1,143 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="tr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dersaadet</title>
-    <meta name="description"
-        content="İstanbul'da gezdiğim mekanlar ve kaldığım oteller: puanlar, tarihler ve fotoğraflar.">
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="stylesheet" href="css/style.css">
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Alegreya:ital,wght@0,400;0,700;1,400&display=swap">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dersaadet</title>
+<meta name="description" content="İstanbul'da gezdiğim mekanlar ve kaldığım oteller: puanlar, tarihler ve fotoğraflar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Alegreya:ital,wght@0,400;0,700;1,400&display=swap">
 </head>
-
 <body>
 
-    <header class="nav">
-        <a class="brand" href="#top"><i aria-hidden="true"></i>Dersaadet</a>
-        <nav aria-label="Bölümler"><a href="#mekanlar">Mekanlar</a><a href="#semtler">Semtler</a><a
-                href="#takvim">Takvim</a><a href="#oteller">Oteller</a></nav>
-    </header>
-    <div class="tiles" aria-hidden="true"></div>
+<header class="nav">
+  <a class="brand" href="#top"><i aria-hidden="true"></i>Dersaadet</a>
+  <nav aria-label="Bölümler"><a href="#mekanlar">Mekanlar</a><a href="#semtler">Semtler</a><a href="#takvim">Takvim</a><a href="#oteller">Oteller</a></nav>
+</header>
+<div class="tiles" aria-hidden="true"></div>
 
+<section class="hero" id="top">
+  <div class="sky">
+    <svg viewBox="0 0 1200 520" preserveAspectRatio="xMidYMax slice" aria-label="Akşamüstü İstanbul silueti, camiler, Galata Kulesi ve Boğaz'da bir vapur" role="img">
+      <defs>
+        <linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16307a"/><stop offset=".45" stop-color="#6a5a9a"/><stop offset=".75" stop-color="#e58a6a"/><stop offset="1" stop-color="#f6c98a"/></linearGradient>
+        <linearGradient id="wt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a5aa0"/><stop offset="1" stop-color="#16307a"/></linearGradient>
+        <g id="min"><rect x="-4" y="-150" width="8" height="150"/><rect x="-7" y="-110" width="14" height="5"/><rect x="-7" y="-60" width="14" height="5"/><path d="M-4 -150 L0 -190 L4 -150Z"/></g>
+      </defs>
+      <rect width="1200" height="520" fill="url(#sk)"/>
+      <circle cx="930" cy="340" r="70" fill="#ffe2b0" opacity=".9"/>
+      <path d="M0 380 C200 350 360 372 560 360 S900 350 1200 372 V420 H0Z" fill="#8a6f9e" opacity=".5"/>
+      <g fill="#1a1f4a" transform="translate(240,0)">
+        <rect x="-240" y="376" width="240" height="26"/><rect x="-200" y="358" width="70" height="44"/>
+        <rect x="380" y="330" width="300" height="70"/>
+        <path d="M430 330 A100 100 0 0 1 630 330Z"/>
+        <path d="M400 345 A40 40 0 0 1 480 345Z"/><path d="M580 345 A40 40 0 0 1 660 345Z"/>
+        <rect x="526" y="224" width="8" height="14"/>
+        <use href="#min" x="392" y="400"/><use href="#min" x="668" y="400"/><use href="#min" x="420" y="400" transform="scale(1) translate(0,0)"/><use href="#min" x="640" y="400"/>
+        <rect x="760" y="350" width="200" height="50"/>
+        <path d="M790 350 A70 70 0 0 1 930 350Z"/>
+        <use href="#min" x="772" y="400"/><use href="#min" x="948" y="400"/>
+        <rect x="708" y="230" width="44" height="170"/><rect x="701" y="252" width="58" height="11"/><path d="M703 232 L730 156 L757 232Z"/><rect x="726" y="140" width="8" height="18"/>
+        <rect x="0" y="372" width="380" height="30"/><rect x="230" y="352" width="110" height="48"/><rect x="40" y="356" width="80" height="44"/>
+        <rect x="960" y="370" width="240" height="30"/><rect x="1040" y="350" width="90" height="50"/>
+      </g>
+      <g fill="#ffe3b8" opacity=".8" transform="translate(240,0)"><rect x="722" y="276" width="6" height="12"/><rect x="734" y="276" width="6" height="12"/><rect x="722" y="312" width="6" height="12"/></g>
+      <rect y="400" width="1200" height="120" fill="url(#wt)"/>
+      <g stroke="#ffe2b0" stroke-width="3" opacity=".6" stroke-linecap="round"><path d="M880 420h100M900 440h60M915 458h30"/></g>
+      <g stroke="#ffffff" stroke-width="2" opacity=".18" stroke-linecap="round"><path d="M80 430h90M260 452h60M520 440h120M700 470h80M1060 436h70M140 490h120M400 500h90"/></g>
+      <g class="gulls" fill="none" stroke="#1a1f4a" stroke-width="3" stroke-linecap="round"><path d="M700 150q10-10 20 0q10-10 20 0"/><path d="M770 120q8-8 16 0q8-8 16 0"/><path d="M640 190q7-7 14 0q7-7 14 0"/><path d="M1040 170q9-9 18 0q9-9 18 0"/></g>
+      <g class="ferry" transform="translate(0,0)">
+        <g transform="translate(0,438)">
+          <path d="M0 0 H130 L118 22 H10Z" fill="#f4f4f0"/><path d="M10 22 H118 L114 28 H14Z" fill="#0d1b2a" opacity=".35"/>
+          <rect x="22" y="-18" width="86" height="18" fill="#fff"/><rect x="22" y="-4" width="86" height="4" fill="#c8312b"/>
+          <g fill="#0b3a5b"><rect x="30" y="-13" width="10" height="7"/><rect x="46" y="-13" width="10" height="7"/><rect x="62" y="-13" width="10" height="7"/><rect x="78" y="-13" width="10" height="7"/><rect x="94" y="-13" width="8" height="7"/></g>
+          <rect x="58" y="-32" width="12" height="14" fill="#f2c14e"/><rect x="58" y="-36" width="12" height="4" fill="#0d1b2a"/>
+        </g>
+      </g>
+    </svg>
+    <div class="htext">
+      <h1>İstanbul’da gezdiğim yerler</h1>
+      <p>Gittiğim her mekanı ve kaldığım her oteli kendi puanımla, tarihimle ve fotoğraflarımla not ediyorum.</p>
+      <span class="orn" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="stats" id="stats"></div>
+</section>
+<div class="tiles" aria-hidden="true"></div>
 
+<section class="band" id="mekanlar">
+  <div class="wrap">
+    <h2>Mekanlar</h2>
+    <div class="tools">
+      <div class="chips" id="dchips" role="group" aria-label="Semt"></div>
+    </div>
+    <div class="tools">
+      <input class="field grow" id="q" type="search" placeholder="Mekan ara…" aria-label="Mekan ara">
+      <select class="field" id="tur" aria-label="Tür"></select>
+      <select class="field" id="sort" aria-label="Sıralama">
+        <option value="pd">Puan: yüksekten düşüğe</option>
+        <option value="pa">Puan: düşükten yükseğe</option>
+        <option value="td">Tarih: en yeni</option>
+        <option value="ta">Tarih: en eski</option>
+        <option value="ad">Ada göre (A–Z)</option>
+      </select>
+      <span class="count" id="count" aria-live="polite"></span>
+    </div>
+    <p class="count">Bir mekana tıklayınca tarihini ve fotoğraflarını görebilirsin.</p>
+    <div class="list" id="list"></div>
+  </div>
+</section>
 
+<section class="band dist" id="semtler">
+  <div class="wrap dgrid">
+    <div>
+      <h2 id="dtitle">Semtler</h2>
+      <p id="dnote"></p>
+    </div>
+    <div class="rows" id="rows"></div>
+  </div>
+</section>
 
-    <link rel="script" href="js/script.js">
+<section class="band cal" id="takvim">
+  <div class="wrap">
+    <div>
+      <h2>Gezi takvimi</h2>
+      <p id="calnote"></p>
+    </div>
+    <div class="months" id="months"></div>
+  </div>
+</section>
+
+<div class="tiles" aria-hidden="true"></div>
+<section class="band hotels" id="oteller">
+  <div class="wrap">
+    <h2>Kaldığım oteller</h2>
+    <p class="sub" id="hsub"></p>
+    <div class="hgrid" id="hotels"></div>
+  </div>
+</section>
+
+<dialog id="dlg" aria-labelledby="dtitle2">
+  <div class="dh"><div><h3 id="dtitle2"></h3><p id="dsub"></p></div><button class="x" type="button" id="dclose" aria-label="Kapat">×</button></div>
+  <div class="dtiles" aria-hidden="true"></div>
+  <div class="db">
+    <p class="date" id="dshow"></p>
+    <div class="gal" id="gal"></div>
+  </div>
+</dialog>
+<div class="lb" id="lb" role="dialog" aria-label="Fotoğraf">
+  <div><img id="lbimg" alt=""><nav><button type="button" id="lbp">‹ Önceki</button><button type="button" id="lbx">Kapat</button><button type="button" id="lbn">Sonraki ›</button></nav></div>
+</div>
+
+<div class="tiles" aria-hidden="true"></div>
+<footer>
+  <div class="wrap">
+    <span>Dersaadet · Kişisel gezi listesi, puanlar bana ait.</span>
+    <a href="#top">Başa dön</a>
+  </div>
+</footer>
+
+<script src="script.js" defer></script>
 </body>
-
 </html>
